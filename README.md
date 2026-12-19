@@ -6,8 +6,9 @@ Technische Dokumentation der **Controller-Firmware** (`T2324`, ARM Cortex-M0/M0+
 > In `firmware/` liegen ausschließlich die **originalen Stock-Firmwares** zur Nachvollziehbarkeit:
 > - `firmware/controller_stock_V0020.bin` — Stock-Controller (`T2324`, `00201010`, `WZKPA68320 V0020`)
 > - `firmware/dashboard_stock_00030001.bin` — Stock-Dashboard (`T2202`, `00030001`)
->
-> Die im Abschnitt zum Controller erwähnte Vergleichsversion **`V0012`** (`00121010`, `WZKPA68512 V0012`) ist **bewusst nicht** hochgeladen.
+
+> **Haftungsausschluss:**  
+> Alle Angaben und Dateien werden **ohne Gewähr** bereitgestellt. Es wird **keine Haftung oder Verantwortung für Schäden** (z. B. Defekte, Brick, Datenverlust oder rechtliche Folgen) übernommen. Nutzung auf eigenes Risiko.
 
 ---
 
@@ -16,7 +17,6 @@ Technische Dokumentation der **Controller-Firmware** (`T2324`, ARM Cortex-M0/M0+
 1. [Teil 1 — Controller-Firmware (`T2324`: `V0020` vs. `V0012`)](#teil-1--controller-firmware-t2324-v0020-vs-v0012)
 2. [Teil 2 — Dashboard-Firmware (`T2202`: `00030001`)](#teil-2--dashboard-firmware-t2202-00030001)
 3. [Teil 3 — Sinnvolle Anpassungsmöglichkeiten](#teil-3--sinnvolle-anpassungsmöglichkeiten)
-4. [Teil 4 — Verifiziert vs. noch offen](#teil-4--verifiziert-vs-noch-offen)
 
 ---
 
@@ -384,16 +384,3 @@ Die 2-stellige Regionskennung liegt in der 17-stelligen Geräte-SN (`0x0801F864`
 - **Eigene BLE-Firmware?** Theoretisch möglich (Realtek RTL8762C), praktisch aber sehr aufwendig (UART, Display, BLE-Stack, App-Protokoll & Find My müssten neu gebaut werden). Gezielte Byte-Patches oder kleine Code-Caves sind deutlich realistischer und risikoärmer.
 
 > **Wichtig:** Nach Änderungen müssen die jeweiligen **`CRC16-XMODEM`**-Checksummen im Header neu berechnet werden. Im öffentlichen Straßenverkehr gelten die jeweiligen gesetzlichen Vorschriften (z. B. eKFV).
-
----
-
-## Teil 4 — Verifiziert vs. noch offen
-
-| Bereich | Status |
-| :--- | :--- |
-| Controller-Container, Checksummen, Flash-Pages, Unterschiede `V0020` vs. `V0012` | **Verifiziert** |
-| 14-Regionen-Tabelle, Fahrmodi, Strom-/Timer-/Temperatur-/SOC-Limits, Steuerpaket `Byte[3..11]` | **Verifiziert** |
-| Dashboard-Container, `CRC16-XMODEM`, RTL8762C-Header, Adress-Mapping, FTL-Map (`0x0000..0x0AB8`) | **Verifiziert** |
-| Dashboard Produkt-Typen, Regionscodes, `TBB`-Speed-Tabelle, verstecktes Menü & BLE-Serialisierung | **Verifiziert** |
-| Low-Level Dashboard-`UART0`-TX-Frame-Builder (`Byte[3..11]` inkl. Framing/CRC) | **Noch offen** |
-| Einzelne interne Felder (`sys_stc+0x1D`, `0x81E12C()`, FMNA-FTL-Interna `0x0000..0x013F`, 16-B Header-Feld `0x040C..0x041B`) | **Noch offen** |
