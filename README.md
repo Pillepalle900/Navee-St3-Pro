@@ -384,3 +384,31 @@ Die 2-stellige Regionskennung liegt in der 17-stelligen Geräte-SN (`0x0801F864`
 - **Eigene BLE-Firmware?** Theoretisch möglich (Realtek RTL8762C), praktisch aber sehr aufwendig (UART, Display, BLE-Stack, App-Protokoll & Find My müssten neu gebaut werden). Gezielte Byte-Patches oder kleine Code-Caves sind deutlich realistischer und risikoärmer.
 
 > **Wichtig:** Nach Änderungen müssen die jeweiligen **`CRC16-XMODEM`**-Checksummen im Header neu berechnet werden. Im öffentlichen Straßenverkehr gelten die jeweiligen gesetzlichen Vorschriften (z. B. eKFV).
+
+---
+
+## Teil 4 — Android-App „ST3 Pro Firmware Tool"
+
+Fertige APK: [`release/st3pro-firmware-tool-1.0.apk`](release/st3pro-firmware-tool-1.0.apk) (Android ≥ 8.0, BLE nötig, **keine** Internet-Berechtigung).
+Selbst bauen: `scripts/build-apk.sh` (nur Android-SDK-Kommandozeilentools, kein Gradle).
+
+Die App lädt eine Firmware-`.bin` (oder die beiliegende Stock-Firmware), erkennt Controller (`T2324`) / Dashboard (`T2202`), wendet **nur** Patches an, deren Original-Bytes **exakt** an der erwarteten Stelle stehen, berechnet die `CRC16-XMODEM`-Felder neu und speichert die Datei — oder überträgt sie (experimentell) per BLE.
+
+### Was die App ändern kann (gegen die echten Stock-Dateien geprüft)
+
+| Patch | Datei | Änderung | Wirkung |
+|---|---|---|---|
+| `controller_boost_unlock` | Controller V0020 | 3 × `beq` → `NOP` bei `0x3EDA / 0x3EE2 / 0x3EEA` | DE/NL/AT-Regionsdeckel (`S_SPEED`) wird im Boost-Modus nicht mehr angewendet → es gilt nur der Firmware-Hard-Cap `0x0362` = **40,0 km/h** statt 22 |
+| `dashboard_menu_unlock` | Dashboard 00030001 | 2 × `bne` → `NOP` bei `0x13D58 / 0x13D64` | `lift_speed_limit` wird unabhängig von `country_code`/`product_type` gespeichert |
+
+Die Entsperr-Geste bleibt die **Stock-Geste** (6 × Power-Taste + Gas > 1400 ADC, entsperrt). `FirmwarePatchVerification` prüft CRCs, Signaturen, Idempotenz und Längenerhalt gegen die echten `.bin`-Dateien (`ALL CHECKS PASSED`).
+
+### Bewusst **nicht** umgesetzt
+- **Einstellbare Gas/Bremse/Power-Kombination:** Die Klickzahl 6 kollidiert mit den Werten 1–5 und 7 derselben Dispatch-Kette; die Gas-Schwelle läge in einem Thumb-2-„Modified-Immediate"-Opcode, den ich ohne Hardware nicht sicher neu kodieren kann. Eine Bremsbedingung existiert im Handler nicht. Lieber fest und korrekt als konfigurierbar und evtl. defekt.
+- **Regions-Tabelle (D/S-Werte):** liegt komprimiert (Scatter-Load) in der Datei, nicht direkt patchbar.
+- **Navee-Cloud, Konto, Login, „Navee ID"-Abfrage:** werden nicht nachgebaut. Geräte werden per normalem BLE-Scan gewählt.
+
+### BLE-Flash — ehrlicher Status
+Byte-genau aus der Referenz-App portiert: GATT-UUIDs, XMODEM-128-Rahmen mit CRC/Prüfsumme, `dfu_start`-Handshake, Timeouts. **Best-Effort-Rekonstruktion:** die Bind-/Auth-Kommando-IDs (`0x10` / `0x1A`). Scheitert dieser Teil, bricht die App mit einer benannten Stufe ab, bevor Daten übertragen werden; das Gerät prüft Header/CRC selbst. **Auf realer Hardware nicht getestet** — im Zweifel die gepatchte `.bin` speichern und mit dem offiziellen Flasher übertragen.
+
+> Der APK-Build und die Patch-Logik sind getestet; ein Lauf auf einem Android-Gerät oder Scooter war in dieser Umgebung nicht möglich. Eigenes Risiko; im Straßenverkehr gelten die gesetzlichen Vorschriften.

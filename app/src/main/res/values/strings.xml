@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ST3 Pro Firmware Tool</string>
+    <string name="title_ble_flash">Per Bluetooth flashen</string>
+
+    <string name="btn_open_file">Firmware-Datei öffnen (.bin)</string>
+    <string name="btn_load_stock_controller">Stock Controller laden (aus App)</string>
+    <string name="btn_load_stock_dashboard">Stock Dashboard laden (aus App)</string>
+    <string name="btn_save_patched">Gepatchte Firmware speichern</string>
+    <string name="btn_flash_ble">Per Bluetooth flashen…</string>
+
+    <string name="no_firmware_loaded">Keine Firmware geladen.</string>
+    <string name="patches_available">Verfügbare Patches für diese Firmware:</string>
+    <string name="patches_none">Für diese Datei sind keine verifizierten Patches hinterlegt – es wird nichts verändert.</string>
+
+    <string name="btn_scan">Scannen</string>
+    <string name="btn_stop_scan">Scan stoppen</string>
+    <string name="btn_connect_flash">Verbinden &amp; flashen</string>
+    <string name="btn_abort">Abbrechen</string>
+    <string name="no_devices_found">Keine Geräte gefunden. Scooter-Dashboard in Reichweite und entsperrt?</string>
+</resources>
