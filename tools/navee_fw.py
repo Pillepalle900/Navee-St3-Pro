@@ -24,6 +24,7 @@ Nutzung:
 
 Dies ist ein reines Analyse-/Build-Werkzeug. Es spricht keine Hardware an.
 """
+import hashlib
 import json
 import struct
 import sys
@@ -105,12 +106,20 @@ def detect(data: bytes) -> dict:
         img_id = struct.unpack("<I", data[0x404:0x408])[0]
         rtl_payload_len = struct.unpack("<I", data[0x408:0x40C])[0]
         load_dst = struct.unpack("<I", data[0x41C:0x420])[0]
+        crc16_field = struct.unpack("<H", data[0x406:0x408])[0]
+        if crc16_field == 0:
+            sha_stored = bytes(data[0x400 + 372:0x400 + 404])
+            sha_calc = _rtl_sha256(bytearray(data), 0x400, rtl_payload_len)
+            crcs["rtl_sha256@0x574 (image, Bee2 3-Region)"] = {
+                "stored": sha_stored.hex(), "calc": sha_calc.hex(),
+            }
         extra = {
             "image_region_len": img_len,
             "rtl_ic_type_word": f"0x{ic_type_word:08X}",
             "rtl_image_id": f"0x{img_id:08X}",
             "rtl_payload_len": rtl_payload_len,
             "rtl_load_dst": f"0x{load_dst:08X}",
+            "rtl_checksum_mode": "SHA-256" if crc16_field == 0 else "CRC-16",
         }
     else:
         raise ValueError(f"Unbekanntes Modell {model!r} (kein T2324/T2202 Navee-Container)")
@@ -137,7 +146,10 @@ def cmd_analyze(fw: Path) -> dict:
     print(json.dumps(info, indent=2, ensure_ascii=False))
     for name, c in info["crc16"].items():
         ok = "OK" if c["stored"] == c["calc"] else "MISMATCH"
-        print(f"  CRC {name}: stored=0x{c['stored']:04X} calc=0x{c['calc']:04X}  [{ok}]")
+        if isinstance(c["stored"], int):
+            print(f"  CRC {name}: stored=0x{c['stored']:04X} calc=0x{c['calc']:04X}  [{ok}]")
+        else:
+            print(f"  SHA {name}: stored={c['stored'][:16]}… calc={c['calc'][:16]}…  [{ok}]")
     return info
 
 
@@ -190,12 +202,30 @@ def _rebuild_crc(data: bytearray) -> bytearray:
         hdr_crc = crc16_xmodem(bytes(data[0x80:]))
         data[0x13:0x15] = put_be16(hdr_crc)
     elif model == MODEL_DASHBOARD:
+        # a) Internes RTL8762C-Image: SHA-256 (crc16-Feld == 0) ODER CRC16-Feld neu berechnen
+        io = 0x400
+        crc16_field = struct.unpack("<H", bytes(data[io + 6:io + 8]))[0]
+        payload_len = struct.unpack("<I", bytes(data[io + 8:io + 12]))[0]
+        if crc16_field == 0:
+            # Realtek Bee2 slient_dfu_check_sha256(): 3 Regionen
+            sha = _rtl_sha256(data, io, payload_len)
+            data[io + 372:io + 404] = sha
+        # b) Navee-Container-CRC16 ueber file[0x400:0x400+img_len]
         img_len = be24(bytes(data[0x10:0x13]))
         img_crc = crc16_xmodem(bytes(data[0x400:0x400 + img_len]))
         data[0x13:0x15] = put_be16(img_crc)
     else:
         raise ValueError(f"Unbekanntes Modell {model!r}")
     return data
+
+
+def _rtl_sha256(data, io, payload_len) -> bytes:
+    """Realtek RTL8762C (Bee2) OTA-SHA-256 ueber Header[12:372] + Header[404:752]
+    + Header[1008:1024]+Payload. Quelle: Bee2 SDK silent_dfu_flash.c."""
+    r1 = bytes(data[io + 12:io + 372])
+    r2 = bytes(data[io + 404:io + 752])
+    r3 = bytes(data[io + 1008:io + 1024 + payload_len])
+    return hashlib.sha256(r1 + r2 + r3).digest()
 
 
 def cmd_repack(orig: Path, patched_payload: Path, out: Path) -> None:

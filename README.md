@@ -403,6 +403,10 @@ Die von der Navee-Cloud (`myusnavee.s3.amazonaws.com`) ausgelieferten `.bin`-Dat
 
 „Entschlüsseln, um umzubauen" bedeutet hier also: **Container entpacken → rohes ARM-Image extrahieren → patchen → neu verpacken (CRCs neu berechnen).** Das erledigt [`tools/navee_fw.py`](tools/navee_fw.py).
 
+> **Weiterführend:**
+> - [`docs/SIMULATION.md`](docs/SIMULATION.md) — Firmware-Emulation auf virtueller Hardware (Unicorn); Controller bootet voll, Speed-Tabellen live aus RAM verifiziert, End-to-End-Patch-Durchlauf.
+> - [`docs/MODIFICATIONS.md`](docs/MODIFICATIONS.md) — **Gesamtkatalog**: alles, was an Controller, Dashboard/BLE und auf Protokollebene geändert/hinzugefügt werden kann (inkl. neuer Funktionen) + Machbarkeit der Auslieferung.
+
 ### 4.2 Tooling: `tools/navee_fw.py`
 
 ```bash
