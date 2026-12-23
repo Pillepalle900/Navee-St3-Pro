@@ -17,6 +17,7 @@ Technische Dokumentation der **Controller-Firmware** (`T2324`, ARM Cortex-M0/M0+
 1. [Teil 1 — Controller-Firmware (`T2324`: `V0020` vs. `V0012`)](#teil-1--controller-firmware-t2324-v0020-vs-v0012)
 2. [Teil 2 — Dashboard-Firmware (`T2202`: `00030001`)](#teil-2--dashboard-firmware-t2202-00030001)
 3. [Teil 3 — Sinnvolle Anpassungsmöglichkeiten](#teil-3--sinnvolle-anpassungsmöglichkeiten)
+4. [Teil 4 — Firmware entpacken, umbauen & flashen](#teil-4--firmware-entpacken-umbauen--flashen)
 
 ---
 
@@ -384,3 +385,101 @@ Die 2-stellige Regionskennung liegt in der 17-stelligen Geräte-SN (`0x0801F864`
 - **Eigene BLE-Firmware?** Theoretisch möglich (Realtek RTL8762C), praktisch aber sehr aufwendig (UART, Display, BLE-Stack, App-Protokoll & Find My müssten neu gebaut werden). Gezielte Byte-Patches oder kleine Code-Caves sind deutlich realistischer und risikoärmer.
 
 > **Wichtig:** Nach Änderungen müssen die jeweiligen **`CRC16-XMODEM`**-Checksummen im Header neu berechnet werden. Im öffentlichen Straßenverkehr gelten die jeweiligen gesetzlichen Vorschriften (z. B. eKFV).
+
+---
+
+## Teil 4 — Firmware entpacken, umbauen & flashen
+
+### 4.1 „Entschlüsseln" = Container aufbrechen (die Firmware ist **nicht** verschlüsselt)
+
+Die von der Navee-Cloud (`myusnavee.s3.amazonaws.com`) ausgelieferten `.bin`-Dateien sind **Klartext**: ein Navee-Container-Header (256 B beim Controller, 1024 B beim Dashboard) + rohes ARM-Image. Die aktuell verfügbaren Downloads sind **byte-identisch** mit den Stock-Dateien in `firmware/`:
+
+| App-Anzeige | Datei | Modell / Version | SHA-256 |
+| :-- | :-- | :-- | :-- |
+| „BLE" `2.0.4.6` | Dashboard | `T2202` / `00030001` | `18117319…e317aec` |
+| „MCU" `0.0.2.0` | Controller | `T2324` / `00201010` | `f72cc26f…22988293` |
+
+> Die App-Versionsnummern (`2.0.4.6`, `0.0.2.0`) sind reine Anzeigewerte; im Container stehen die Header-Versionen `00030001` bzw. `00201010`.
+
+„Entschlüsseln, um umzubauen" bedeutet hier also: **Container entpacken → rohes ARM-Image extrahieren → patchen → neu verpacken (CRCs neu berechnen).** Das erledigt [`tools/navee_fw.py`](tools/navee_fw.py).
+
+### 4.2 Tooling: `tools/navee_fw.py`
+
+```bash
+# Container + CRC-Status anzeigen (verifiziert alle CRC16-XMODEM)
+python3 tools/navee_fw.py analyze  controller.bin
+
+# Entpacken: Container-Header + rohes ARM-Image + Metadaten
+python3 tools/navee_fw.py unpack   controller.bin  out_dir/
+
+# Umbauen: gepatchtes Payload zurück in den Container, CRCs werden neu berechnet
+python3 tools/navee_fw.py repack   orig.bin  payload_patched.bin  neu.bin
+
+# Nur Prüfsummen im Header neu berechnen (nach manuellem Hex-Patch)
+python3 tools/navee_fw.py fixcrc   firmware.bin  [out.bin]
+```
+
+Verifiziert: `analyze` reproduziert exakt die dokumentierten CRCs (Controller `0x48F0`/`0x4805`, Dashboard `0x9BCE`); ein `repack` des unveränderten Payloads liefert ein **byte-identisches** Original zurück → der Repacker ist korrekt.
+
+### 4.3 Entpackte Images (`firmware/extracted/`)
+
+```
+firmware/extracted/
+├── controller_V0020/     # T2324, Cortex-M0  (Payload ab 0x100)
+│   ├── container_header.bin   (256 B)
+│   ├── payload_raw.bin        (53120 B)  ← Vektortabelle @ +0x00 = Adresse 0x0
+│   ├── payload_unpadded.bin   (52532 B)  ← exakte Codelänge
+│   └── metadata.json
+└── dashboard_00030001/   # T2202, RTL8762C  (Image ab 0x400, Code ab 0x800)
+    ├── container_header.bin   (1024 B)
+    ├── payload_raw.bin        (140288 B) ← RTL8762C-Image-Header @ +0x00
+    ├── rtl8762c_code.bin      (139264 B) ← Code/Vektortabelle (file 0x800)
+    └── metadata.json
+```
+
+Adress-Mapping: Controller `Datei-Offset = Adresse + 0x100`; Dashboard `runtime_addr = file_off + 0x0080DC00` (Code ab `0x0080E400`). Konkrete Patch-Offsets (Speed-Cap `0x0362`, Regions-Tabelle, Strom-Multiplikatoren …) siehe [Teil 1.7](#17-konfigurations-offsets-im-controller).
+
+**Typischer Umbau-Workflow:**
+
+```bash
+python3 tools/navee_fw.py unpack controller.bin work/
+# work/payload_raw.bin disassemblieren (z. B. Ghidra, Cortex-M0, Basis 0x0) und patchen
+python3 tools/navee_fw.py repack controller.bin work/payload_raw.bin controller_mod.bin
+# controller_mod.bin hat gültige CRCs und ist flashbar
+```
+
+### 4.4 Web-Flasher (`docs/`) — BLE & Controller
+
+Ein **clientseitiger Web-Bluetooth-Flasher** liegt in [`docs/`](docs/) (siehe [docs/README.md](docs/README.md)). Er flasht beide MCUs direkt aus dem Browser (Chrome/Edge/Opera, Desktop oder Android) und ist per **GitHub Pages** (`Settings → Pages → /docs`) hostbar.
+
+Funktionen: BLE-Scan/Connect, Geräteinfo (FW-Version/SN), Ziel-Auswahl (Dashboard/BLE bzw. Controller/BLDC), Container-Validierung der gewählten Datei (Modell/Version/CRC + Warnung bei Mismatch), konfigurierbarer Key-Index / Device-ID / optionaler App-Login, XMODEM-Transfer mit Fortschritt und Live-Log. AES-128 ist gegen die FIPS-197-Testvektoren verifiziert.
+
+### 4.5 OTA-/BLE-Protokoll (rekonstruiert aus der offiziellen APK)
+
+**GATT:** Service `0000d0ff-3c17-d293-8e48-14fe2e4da212` · Write-no-response `0000b002-…` · Notify `0000b003-…`.
+
+**Frame:** `55 AA [flag] [cmd] [len] [data…] [SUM&0xFF] FE FD` (Prüfsumme = Summe aller Bytes vor der Prüfsumme).
+
+**AES-Keys (global, 5 Stück, in Firmware):** Index 0 = Werks-Default `A0 A1 … AF`, Index 1–4 Produktions-Keys. Das Gerät kennt alle; der im Login (`0x30`, Byte 5) gewählte Index bestimmt den Key für den DFU-Handshake.
+
+**Login (optional, bei gebundenen Scootern):** `0x30` → Challenge; Antwort = `AES-ECB-encrypt(Challenge, key[idx])` (bzw. XOR bei `flag=0`/langer Antwort) → als `0x31` zurück.
+
+**DFU-Sequenz** (`dfu/DFUProcessor.java`):
+
+| Schritt | TX | RX |
+| :-- | :-- | :-- |
+| 1 | `down dfu_start <N>\r` (1=meter/BLE, 2=bldc, 3=bms, 4=screen) | `ok\r` |
+| 2 | `down ble_rand\r` | `ok <cipher>\r` |
+| 3 | `down ble_key <AES-ECB-enc(cipher,key[idx])>\r` | `ok\r` |
+| 4 | — | `C` (`0x43`, XMODEM bereit) |
+| 5 | XMODEM-Blöcke `01 seq ~seq <128 B> <CRC16-BE>` | `ACK 0x06` / `NAK 0x15` / `CAN 0x18` |
+| 6 | `EOT 0x04` | `rsq dfu_ok\r` / `rsq dfu_error\r` |
+
+Krypto-Primitive (`com.uz.navee.utils.f`): `f.f` = AES-ECB-encrypt, `f.g` = XOR, `f.k` = Antwort in `down ble_key …\r` einsetzen. Blockfolge `seq` startet bei 1 und läuft `255 → 1` (nie 0); letzter Block mit `0x1A` gepolstert; CRC-16/XMODEM nur über die 128 Datenbytes.
+
+> **Hinweis (ScooterTeam-Analyse):** Nur **Dashboard/Meter**-DFU (`dfu_start 1`) wird vom Dashboard-Bootloader zuverlässig per XMODEM entgegengenommen. Ein **Controller/BLDC**-OTA über dasselbe BLE-Dashboard ist experimentell (das Dashboard relayt die XMODEM-Blöcke nicht 1:1 auf die interne UART). Vor realen Flash-Versuchen am besten erst `Info lesen` und einen Backup-/Recovery-Plan haben.
+
+### 4.6 Referenzen
+
+- [lippling/navee-st3-pro](https://github.com/lippling/navee-st3-pro) — APK-Dekompilierung, Protokoll, Android-Client.
+- [scooterteam/navee-flasher](https://github.com/scooterteam/navee-flasher) — Community-Flasher (Android).

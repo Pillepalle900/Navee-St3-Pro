@@ -1,0 +1,21 @@
+{
+  "model": "T2202",
+  "component_id": 1,
+  "version": "00030001",
+  "kind": "dashboard",
+  "payload_offset": 1024,
+  "file_size": 141312,
+  "crc16": {
+    "img_crc@0x13 (over file[0x400:0x400+img_len])": {
+      "stored": 39886,
+      "calc": 39886
+    }
+  },
+  "image_region_len": 140288,
+  "rtl_ic_type_word": "0x09810005",
+  "rtl_image_id": "0x00002793",
+  "rtl_payload_len": 138428,
+  "rtl_load_dst": "0x0080E400",
+  "source_file": "ble_2046.bin",
+  "note": "Realtek RTL8762C (Bee2) Image. Image-Header bei payload_raw.bin+0x00 (= file 0x400), Code/Vektortabelle ab file 0x800. runtime_addr = file_off + 0x0080DC00."
+}

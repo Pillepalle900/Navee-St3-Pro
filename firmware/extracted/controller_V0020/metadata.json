@@ -1,0 +1,23 @@
+{
+  "model": "T2324",
+  "component_id": 2,
+  "version": "00201010",
+  "kind": "controller",
+  "payload_offset": 256,
+  "file_size": 53376,
+  "crc16": {
+    "hdr_crc@0x13 (over file[0x80:])": {
+      "stored": 18672,
+      "calc": 18672
+    },
+    "img_crc@0xB0 (over file[0x100:0x100+unpadded])": {
+      "stored": 18437,
+      "calc": 18437
+    }
+  },
+  "padded_payload_len": 53120,
+  "unpadded_payload_len": 52532,
+  "hw_part_number": "SZMC-ES-ZM-02831",
+  "source_file": "mcu_0020.bin",
+  "note": "ARM Cortex-M0/M0+ Image. Vektortabelle bei payload_raw.bin+0x00 = Adresse 0x00000000. Datei-Offset = Adresse + 0x100."
+}
